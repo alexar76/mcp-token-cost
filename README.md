@@ -162,6 +162,8 @@ largest 699,910.
 - **The provider's own wrapping**, except with `--claude`.
 - **Prices change.** The money table uses list prices in `data/prices.json` (dated); pass `--price` for yours.
 - **Which servers are good.** The rank is a token count, not a quality score.
+- **Whether a tool definition is safe to show a model.** [WARDEN](https://github.com/alexar76/warden) reads the same
+  client configs and vets the definitions for poisoned text: `npx -y @aimarket/warden scan`.
 
 ## Privacy
 
