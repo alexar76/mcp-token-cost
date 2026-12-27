@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.1.1 — 2026-12-25
+
+- A mistyped threshold is refused instead of switching the check off. `--noise "50 tokens"` or `--budget 5k` became
+  NaN, and every comparison with NaN is false: a list that grew from 1,000 to 9,000 tokens passed `check`, and the
+  budget was never exceeded. `--fail-on critical` or `--fail-on HIGH` matched no severity and the scan exited 0
+  whatever it found. The report looked normal each time. `--noise`, `--budget`, `--max-increase`, `--top` and
+  `--window` now must be numbers and `--fail-on` one of high, medium, low, info (any letter case); anything else
+  ends with exit code 2 and a line naming the option, before anything is scanned.
+
 ## 0.1.0 — first release
 
 - `scan`: every MCP server in the configs of Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and

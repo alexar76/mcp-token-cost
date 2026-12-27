@@ -1,7 +1,7 @@
 // Look a server up in HISTOR (https://histor.modelmarket.dev, public, no key): its recorded tool list cost and the
 // cost of its recent changes, without starting it. Counted the same way as mcp-token-cost counts (o200k_base).
 const BASE = process.env.MCP_TOKEN_COST_HISTOR || "https://histor.modelmarket.dev";
-const UA = { "user-agent": "mcp-token-cost/0.1.0 (+https://github.com/alexar76/mcp-token-cost)" };
+const UA = { "user-agent": "mcp-token-cost/0.1.1 (+https://github.com/alexar76/mcp-token-cost)" };
 
 async function get(path) {
   const res = await fetch(BASE + path, { headers: UA, signal: AbortSignal.timeout(20000) });

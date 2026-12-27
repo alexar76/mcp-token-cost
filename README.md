@@ -115,7 +115,7 @@ npx mcp-token-cost check --baseline mcp-tokens.json --stdio "node dist/index.js"
 GitHub Actions (the table lands in the job summary):
 
 ```yaml
-- uses: alexar76/mcp-token-cost@v0.1.0
+- uses: alexar76/mcp-token-cost@v0.1.1
   with:
     stdio: node dist/index.js
     baseline: mcp-tokens.json

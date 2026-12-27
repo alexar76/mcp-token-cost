@@ -109,3 +109,44 @@ test("snapshot and check count server and tool names that coincide with object p
   assert.equal(check(current, { servers: {} }).rows[0].status, "missing");
   assert.equal(check(before, current, { budget: 10 }).ok, false);
 });
+
+// A mistyped threshold became NaN, every comparison with NaN is false, and the check passed with a normal report.
+test("a threshold that is not a number is refused, never read as no threshold", () => {
+  const small = path.join(tmp, "nan-small.json");
+  const big = path.join(tmp, "nan-big.json");
+  fs.writeFileSync(small, JSON.stringify({ tools: [{ name: "a", description: "Alpha." }] }));
+  fs.writeFileSync(big, JSON.stringify({ tools: [{ name: "a", description: "Alpha. ".repeat(400) }] }));
+  const base = path.join(tmp, "nan-base.json");
+  assert.equal(run(["snapshot", "--tools", small, "--name", "s", "-o", base]).status, 0);
+  const grown = ["check", "--tools", big, "--name", "s", "--baseline", base];
+  assert.equal(run(grown).status, 1, "the grown list fails with the defaults");
+  for (const bad of [["--noise", "50 tokens"], ["--noise", "abc"], ["--budget", "5k"], ["--budget", ""], ["--noise", "-1"],
+    ["--max-increase", "ten"], ["--top", "0"], ["--window", "big"]]) {
+    const r = run([...grown, ...bad]);
+    assert.equal(r.status, 2, `${bad.join(" ")} -> ${r.status}: ${r.stdout}`);
+    assert.match(r.stderr, new RegExp(`${bad[0]} must be a number`));
+    assert.equal(r.stdout, "", "nothing is reported as checked");
+  }
+  assert.equal(run([...grown, "--noise", "50", "--max-increase", "10%"]).status, 1);
+  assert.equal(run([...grown, "--noise", "1,000,000"]).status, 0, "a number with thousands separators is a number");
+  assert.equal(run([...grown, "--noise", "1000000", "--budget", "10"]).status, 1, "the budget is enforced");
+  const two = [path.join(tmp, "nan-a.json"), path.join(tmp, "nan-b.json")];
+  assert.equal(run(["snapshot", "--tools", big, "--name", "s", "-o", two[1]]).status, 0);
+  fs.copyFileSync(base, two[0]);
+  assert.equal(run(["diff", ...two, "--noise", "x"]).status, 2);
+});
+
+test("--fail-on takes a known severity in any letter case and refuses anything else", () => {
+  const f = path.join(tmp, "failon.json");
+  fs.writeFileSync(f, JSON.stringify({ tools: [{ name: "a", description: "x ".repeat(9000) }] }));
+  const scan = ["scan", "--tools", f, "--format", "json"];
+  const found = JSON.parse(run(scan).stdout).findings.map((x) => x.severity);
+  assert.ok(found.length > 0, "the fixture has a finding");
+  assert.equal(run([...scan, "--fail-on", "info"]).status, 1);
+  assert.equal(run([...scan, "--fail-on", "INFO"]).status, 1);
+  for (const bad of ["critical", "hgih", "1", ""]) {
+    const r = run([...scan, "--fail-on", bad]);
+    assert.equal(r.status, 2, `--fail-on "${bad}" -> ${r.status}`);
+    assert.match(r.stderr, /--fail-on must be high, medium, low or info/);
+  }
+});

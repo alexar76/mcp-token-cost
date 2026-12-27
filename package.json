@@ -1,6 +1,6 @@
 {
   "name": "mcp-token-cost",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "What your MCP servers cost in tokens before you type a word: per server, per tool, against 46,000 measured MCP servers, with cache-breaking checks and a CI budget",
   "type": "module",
   "bin": {

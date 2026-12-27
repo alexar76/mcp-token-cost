@@ -14,7 +14,7 @@ import * as html from "./report/html.js";
 import * as sarif from "./report/sarif.js";
 import { snapshot, check, renderCheck, FORMAT } from "./snapshot.js";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 
 const HELP = `mcp-token-cost ${VERSION}: what your MCP servers cost in tokens before you type a word
 
@@ -200,6 +200,24 @@ async function run(args, log) {
   return { results, findings };
 }
 
+/**
+ * A numeric option, or a refusal. `Number("50 tokens")` is NaN and every comparison with NaN is false, so a
+ * mistyped --noise or --budget printed a normal report and never failed the check: the gate looked configured
+ * and was off.
+ */
+function numberOption(args, name, dflt, { min = 0, percent = false } = {}) {
+  const raw = args[name];
+  if (raw == null) return dflt;
+  const text = String(raw).trim().replace(/,/g, "");
+  const n = Number(percent ? text.replace(/%$/, "") : text);
+  if (text === "" || !Number.isFinite(n) || n < min) {
+    throw new Error(`--${name} must be a number${percent ? " of percent" : ""}${min > 0 ? ` of at least ${min}` : ", zero or more"}; got "${raw}"`);
+  }
+  return n;
+}
+
+const SEVERITY_RANK = { info: 3, low: 2, medium: 1, high: 0 };
+
 function emit(out, file) {
   if (file) {
     fs.writeFileSync(file, out);
@@ -221,6 +239,16 @@ export async function main(argv) {
   if (args.version) return void console.log(VERSION);
   const cmd = ["scan", "lookup", "snapshot", "check", "diff", "help"].includes(args._[0]) ? args._.shift() : "scan";
   if (args.help || cmd === "help") return void console.log(HELP);
+  // Every option that sets a threshold is read here, before anything is scanned.
+  const noise = numberOption(args, "noise", 50);
+  const budget = args.budget == null ? undefined : numberOption(args, "budget", undefined);
+  const maxIncrease = args["max-increase"] == null ? undefined : numberOption(args, "max-increase", 10, { percent: true });
+  const top = numberOption(args, "top", 10, { min: 1 });
+  const window = numberOption(args, "window", 200000, { min: 1 });
+  const failOn = args["fail-on"] == null ? null : String(args["fail-on"]).trim().toLowerCase();
+  if (failOn !== null && !Object.hasOwn(SEVERITY_RANK, failOn)) {
+    throw new Error(`--fail-on must be high, medium, low or info; got "${args["fail-on"]}"`);
+  }
   const quiet = args.format && args.format !== "text";
   const log = (m) => (!quiet && process.stderr.isTTY ? process.stderr.write(`\r\x1b[2K${m}`) : null);
 
@@ -242,14 +270,14 @@ export async function main(argv) {
         L.push(`  ${String(ch.observedAt ?? "").slice(0, 10)}  ${fmt(t.before)} → ${fmt(t.after)} (${t.delta > 0 ? "+" : ""}${fmt(t.delta)})${tools}${v}`);
       }
     }
-    if (c) L.push("", "Heaviest tools:", ...c.perTool.slice(0, Number(args.top ?? 10)).map((t) => `  ${fmt(t.total).padStart(7)}  ${t.name}`));
+    if (c) L.push("", "Heaviest tools:", ...c.perTool.slice(0, top).map((t) => `  ${fmt(t.total).padStart(7)}  ${t.name}`));
     return emit(L.join("\n") + "\n", args.out);
   }
 
   if (cmd === "diff") {
     const [a, b] = args._.map((f) => JSON.parse(fs.readFileSync(f, "utf8")));
     if (!a || !b) throw new Error("diff needs two snapshot files");
-    const res = check(a, b, { maxIncrease: args["max-increase"], noise: Number(args.noise ?? 50) });
+    const res = check(a, b, { maxIncrease, noise });
     return emit(renderCheck(res, { markdown: args.format === "markdown" }), args.out);
   }
 
@@ -270,14 +298,14 @@ export async function main(argv) {
     const base = JSON.parse(fs.readFileSync(args.baseline, "utf8"));
     if (base.format !== FORMAT) throw new Error(`${args.baseline} is not a ${FORMAT} snapshot`);
     const snap = snapshot(result.results);
-    const res = check(base, snap, { maxIncrease: args["max-increase"], noise: Number(args.noise ?? 50), budget: args.budget });
+    const res = check(base, snap, { maxIncrease, noise, budget });
     summaryFile(renderCheck(res, { markdown: true }));
     emit(renderCheck(res, { markdown: args.format === "markdown" }), args.out);
     if (args.update && res.ok !== null) fs.writeFileSync(args.baseline, JSON.stringify(snap, null, 2) + "\n");
     return res.ok ? 0 : 1;
   }
 
-  const model = build(result, { top: Number(args.top ?? 10), window: Number(args.window ?? 200000), price: args.price, model: args.model });
+  const model = build(result, { top, window, price: args.price, model: args.model });
   const format = args.format || "text";
   let out;
   if (format === "json") out = JSON.stringify(model, null, 2) + "\n";
@@ -287,7 +315,6 @@ export async function main(argv) {
   else out = text.render(model);
   emit(out, args.out || (format === "html" ? "mcp-token-cost.html" : undefined));
   summaryFile(markdown.render(model));
-  const rank = { info: 3, low: 2, medium: 1, high: 0 };
-  if (args["fail-on"] && model.findings.some((f) => rank[f.severity] <= rank[args["fail-on"]])) return 1;
+  if (failOn !== null && model.findings.some((f) => SEVERITY_RANK[f.severity] <= SEVERITY_RANK[failOn])) return 1;
   return 0;
 }

@@ -3,7 +3,7 @@
 // It never calls a tool.
 import { spawn } from "node:child_process";
 
-const CLIENT = { name: "mcp-token-cost", version: "0.1.0" };
+const CLIENT = { name: "mcp-token-cost", version: "0.1.1" };
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 function initParams(version) {

@@ -8,7 +8,7 @@ export function render(m, { file = "mcp.json" } = {}) {
     version: "2.1.0",
     runs: [
       {
-        tool: { driver: { name: "mcp-token-cost", version: "0.1.0", informationUri: "https://github.com/alexar76/mcp-token-cost", rules } },
+        tool: { driver: { name: "mcp-token-cost", version: "0.1.1", informationUri: "https://github.com/alexar76/mcp-token-cost", rules } },
         results: m.findings.map((f) => ({
           ruleId: f.code,
           level: LEVEL[f.severity],
